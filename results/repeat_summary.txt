@@ -1,0 +1,29 @@
+kv   configuration runs  tok/s mean     sd  speed-up  identical   retransmits
+f32  local            3       1.923  0.000     1.00x           -        0
+f32  k3h0             3       2.343  0.004     1.22x     939/939        0
+f32  k6h0             3       2.710  0.114     1.41x     939/939        4
+f32  k3h16000         3       3.742  0.256     1.95x     939/939        5
+bf16 local            3       2.078  0.000     1.00x           -        0
+bf16 k3h0             3       2.326  0.125     1.12x     939/939        7
+bf16 k6h0             3       3.030  0.056     1.46x     939/939        0
+bf16 k3h16000         3       4.234  0.005     2.04x     939/939        0
+
+mean ms per token by position (blocks of 50)
+bf16 k3h0            395.9   410.4   497.1   446.7
+bf16 k3h16000        217.1   234.3   248.8   265.4
+bf16 k6h0            314.6   327.1   339.1   359.9
+bf16 local           462.5   478.9   494.0   510.2
+f32  k3h0            406.7   424.4   440.6   457.8
+f32  k3h16000        271.1   254.5   271.0   289.2
+f32  k6h0            339.8   357.6   384.1   446.2
+f32  local           499.7   517.5   533.9   551.5
+
+median tokens/s and speed-up over the median single-board run
+f32  local     median=1.923 speed-up=1.00x runs=[1.923, 1.923, 1.923]
+f32  k3h0      median=2.345 speed-up=1.22x runs=[2.346, 2.345, 2.338]
+f32  k6h0      median=2.776 speed-up=1.44x runs=[2.776, 2.578, 2.776]
+f32  k3h16000  median=3.878 speed-up=2.02x runs=[3.902, 3.447, 3.878]
+bf16 local     median=2.078 speed-up=1.00x runs=[2.078, 2.078, 2.078]
+bf16 k3h0      median=2.319 speed-up=1.12x runs=[2.205, 2.455, 2.319]
+bf16 k6h0      median=3.059 speed-up=1.47x runs=[3.066, 3.059, 2.966]
+bf16 k3h16000  median=4.235 speed-up=2.04x runs=[4.239, 4.229, 4.235]

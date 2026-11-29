@@ -1,0 +1,7 @@
+exported 285,807 bytes, 5 reference cases
+protocol test passed: 20000 messages, 43582 attempts
+split test: 24 configurations bit-identical
+pc     cores=1 same_token=992/999 (99.30%) logit_diff mean=0.02504 max=0.21644 PASS
+bfloat16 KV cache:
+split test: 24 configurations bit-identical
+pc     cores=1 same_token=996/999 (99.70%) logit_diff mean=0.01306 max=0.23018 PASS

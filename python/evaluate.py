@@ -59,8 +59,8 @@ for name, tok_file in MODELS.items():
     print(f"\n##### {name}")
     memory(path)
     tops = {}
-    for kind in ("float32", "int8"):
-        model = Model(path, int8=kind == "int8")
+    for kind in ("float32", "int8", "int8_bf16kv"):
+        model = Model(path, int8=kind != "float32", kv="bf16" if "bf16" in kind else "f32")
         tok = Tokenizer(HF / tok_file, model.vocab)
         ppl, bpc, tops[kind] = score(model, tok, stories)
         print(f"RESULT,{name},{kind},stories={len(stories)},tokens={tops[kind].size},"
@@ -68,4 +68,5 @@ for name, tok_file in MODELS.items():
         ids = tok.encode(PROMPT)
         print(f"SAMPLE ({kind}): {PROMPT}{tok.decode(model.generate(ids, 120)[len(ids) - 1:], ids[-1])}",
               flush=True)
-    print(f"RESULT,{name},top1_agreement={np.mean(tops['float32'] == tops['int8']):.4f}")
+    for kind in ("int8", "int8_bf16kv"):
+        print(f"RESULT,{name},{kind},top1_agreement_with_float32={np.mean(tops['float32'] == tops[kind]):.4f}")

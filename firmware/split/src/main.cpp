@@ -170,6 +170,7 @@ static void start_radio() {
 }
 
 void setup() {
+    Serial.setRxBufferSize(1024);
     Serial.begin(115200);
     delay(3000);
     main_task = xTaskGetCurrentTaskHandle();
@@ -221,7 +222,7 @@ void loop() {
         if (f.id > done_id) {
             memcpy(&setup_now, message.data(), sizeof(setup_now));
             ready.ok = engine.configure(POOL, setup_now.split, c.layers, setup_now.head_split,
-                                        c.vocab, true);
+                                        c.vocab, true, (tinylm::KvFormat)setup_now.kv_format);
             ready.copied_bytes = engine.copied_bytes();
             ready.used_bytes = engine.used_bytes();
             done_id = f.id;
@@ -363,11 +364,15 @@ static bool split_step(int token, int pos, int split, int head_split, Result& ou
     return true;
 }
 
+#ifndef DEMO
+#define DEMO 0
+#endif
+static const int REPEATS = 3;
 static int local_top[CASE_COUNT][512];
 static float local_logit[CASE_COUNT][512];
 
 // split < 0 runs the whole model on this board (the baseline).
-static bool run_config(int split, int head_split) {
+static bool run_config(int split, int head_split, tinylm::KvFormat kv, int repeat) {
     static int top[512];
     static float best[512];
     const tinylm::Config& c = engine.config();
@@ -375,18 +380,20 @@ static bool run_config(int split, int head_split) {
     Stats s;
     int same = 0;
     float largest = 0;
-    char name[16];
-    if (local) snprintf(name, sizeof(name), "local");
-    else snprintf(name, sizeof(name), "k%dh%d", split, head_split);
+    char name[24], shape[16];
+    if (local) snprintf(shape, sizeof(shape), "local");
+    else snprintf(shape, sizeof(shape), "k%dh%d", split, head_split);
+    snprintf(name, sizeof(name), "%s-%s-r%d", shape, kv == tinylm::KV_BF16 ? "bf16" : "f32", repeat);
 
-    if (!engine.configure(POOL, 0, local ? c.layers : split, 0, local ? c.vocab : head_split, true)) {
+    if (!engine.configure(POOL, 0, local ? c.layers : split, 0, local ? c.vocab : head_split, true,
+                          kv)) {
         Serial.printf("ERROR,%s,does not fit on the coordinator\n", name);
         return true;
     }
     Serial.printf("MEM,%s,coordinator,psram=%u,weights=%u\n", name,
                   (unsigned)engine.copied_bytes(), (unsigned)engine.used_bytes());
     if (!local) {
-        const wire::Setup setup_now = {split, head_split};
+        const wire::Setup setup_now = {split, head_split, kv};
         const wire::Frame f = request(wire::CONFIG, split, 0);
         send_message(peer, f, &setup_now, sizeof(setup_now));
         if (!await(inbox.has_ready, f, &setup_now, sizeof(setup_now), CONFIG_TIMEOUT_MS, s)) {
@@ -402,9 +409,11 @@ static bool run_config(int split, int head_split) {
         s = Stats();
     }
 
+    static uint32_t took[512];  // microseconds per token position
     for (int p = 0; p < CASE_COUNT; p++) {
         for (int pos = 0; pos < CASE_LEN[p]; pos++) {
             Result r;
+            const int64_t before = s.total_us;
             if (local) {
                 const int64_t t0 = esp_timer_get_time();
                 const float* logits = engine.forward(CASE_TOKENS[p][pos], pos);
@@ -425,8 +434,12 @@ static bool run_config(int split, int head_split) {
             }
             top[pos] = r.token;
             best[pos] = r.logit;
+            took[pos] = s.total_us - before;
             delay(1);  // not timed
         }
+        Serial.printf("TIMES,%s,2,%d,", name, p);
+        for (int i = 0; i < CASE_LEN[p]; i++) Serial.printf("%u ", (unsigned)took[i]);
+        Serial.println();
         Serial.printf("TOP,%s,2,%d,", name, p);
         for (int i = 0; i < CASE_LEN[p]; i++) Serial.printf("%d ", top[i]);
         Serial.printf("\nLOGITS,%s,2,%d,", name, p);
@@ -446,45 +459,160 @@ static bool run_config(int split, int head_split) {
     return true;
 }
 
-void loop() {
+// Looks for a worker holding the same model.
+static bool find_worker() {
     static Packet p;
-    if (!found) {
-        session = esp_random();
-        next_id = 0;
-        wire::Frame f = {};
-        f.type = wire::HELLO;
-        f.session = session;
-        const uint8_t none = 0;
-        send_message(BROADCAST, f, &none, 1);
-        uint32_t other = 0;
-        if (xQueueReceive(rx_queue, &p, pdMS_TO_TICKS(500)) == pdTRUE &&
-            p.frame.type == wire::HELLO_ACK && p.frame.session == session)
-            memcpy(&other, p.frame.payload, 4);
-        if (other == model_bytes) {
-            memcpy(peer, p.mac, 6);
-            add_peer(peer);
-            found = true;
-        } else {
-            Serial.println(other ? "worker has a different model" : "waiting for worker board...");
+    session = esp_random();
+    next_id = 0;
+    wire::Frame f = {};
+    f.type = wire::HELLO;
+    f.session = session;
+    const uint8_t none = 0;
+    send_message(BROADCAST, f, &none, 1);
+    uint32_t other = 0;
+    if (xQueueReceive(rx_queue, &p, pdMS_TO_TICKS(500)) == pdTRUE &&
+        p.frame.type == wire::HELLO_ACK && p.frame.session == session)
+        memcpy(&other, p.frame.payload, 4);
+    if (other != model_bytes) {
+        if (other) Serial.println("worker has a different model");
+        return false;
+    }
+    memcpy(peer, p.mac, 6);
+    add_peer(peer);
+    found = true;
+    return true;
+}
+
+#if DEMO
+// ---- demo: the PC sends a prompt, the boards stream tokens back --------------
+//   RUN <1|2> <steps> <token> <token> ...     1 = this board only, 2 = both boards
+static int active = 0;  // number of boards in the current configuration
+
+static bool set_mode(int boards) {
+    if (boards == active) return true;
+    const tinylm::Config& c = engine.config();
+    const int split = boards == 2 ? c.layers / 2 : c.layers;
+    const int rows = boards == 2 ? 4 * (c.vocab / 8) : c.vocab;
+    active = 0;
+    if (!engine.configure(POOL, 0, split, 0, rows, true, tinylm::KV_BF16)) {
+        Serial.println("FAIL,model does not fit on this board");
+        return false;
+    }
+    if (boards == 2) {
+        if (!found && !find_worker()) {
+            Serial.println("FAIL,worker board not found");
+            return false;
         }
+        const wire::Setup setup_now = {split, rows, tinylm::KV_BF16};
+        const wire::Frame f = request(wire::CONFIG, split, 0);
+        Stats s;
+        send_message(peer, f, &setup_now, sizeof(setup_now));
+        if (!await(inbox.has_ready, f, &setup_now, sizeof(setup_now), 3000, s) || !inbox.ready.ok) {
+            found = false;
+            Serial.println("FAIL,worker did not accept the configuration");
+            return false;
+        }
+    }
+    Serial.printf("MODE,%d,layers_here=%d,output_rows_here=%d,weights_in_psram=%u\n", boards, split,
+                  rows, (unsigned)engine.copied_bytes());
+    active = boards;
+    return true;
+}
+
+static void generate(int boards, int steps, const int* prompt, int length) {
+    if (!set_mode(boards)) return;
+    const tinylm::Config& c = engine.config();
+    Stats s;
+    int token = prompt[0];
+    int64_t total = 0;
+    int pos = 0;
+    for (; pos < steps && pos < c.seq; pos++) {
+        Result r;
+        const int64_t t0 = esp_timer_get_time();
+        if (boards == 2) {
+            if (!split_step(token, pos, c.layers / 2, 4 * (c.vocab / 8), r, s)) {
+                found = false;
+                active = 0;
+                Serial.println("FAIL,lost the worker board");
+                return;
+            }
+        } else {
+            const float* logits = engine.forward(token, pos);
+            r.token = argmax(logits, 0, c.vocab);
+        }
+        const int64_t us = esp_timer_get_time() - t0;
+        total += us;
+        const bool given = pos + 1 < length;  // still reading the prompt
+        token = given ? prompt[pos + 1] : r.token;
+        if (!given && token == tinylm::BOS) break;
+        Serial.printf("T,%d,%u,%d\n", token, (unsigned)us, given);
+        delay(1);
+    }
+    const int done = pos < steps ? pos + 1 : pos;
+    Serial.printf("END,tokens=%d,tokens_per_s=%.2f,retransmits=%d\n", done,
+                  done * 1e6 / (total ? total : 1), s.retransmits);
+}
+
+void loop() {
+    static char line[1024];
+    static size_t used = 0;
+    while (Serial.available()) {
+        const char ch = Serial.read();
+        if (ch != '\n') {
+            if (used < sizeof(line) - 1) line[used++] = ch;
+            continue;
+        }
+        line[used] = 0;
+        used = 0;
+        static int prompt[128];
+        int boards = 0, steps = 0, length = 0, consumed = 0;
+        if (sscanf(line, "RUN %d %d%n", &boards, &steps, &consumed) != 2 || boards < 1 || boards > 2) {
+            Serial.println("FAIL,unknown command");
+            continue;
+        }
+        const char* rest = line + consumed;
+        int value, n;
+        while (length < 128 && sscanf(rest, "%d%n", &value, &n) == 1) {
+            if (value < 0 || value >= engine.config().vocab) break;
+            prompt[length++] = value;
+            rest += n;
+        }
+        if (length == 0) {
+            Serial.println("FAIL,empty prompt");
+            continue;
+        }
+        generate(boards, steps, prompt, length);
+    }
+    delay(5);
+}
+#else
+void loop() {
+    if (!found) {
+        if (!find_worker()) Serial.println("waiting for worker board...");
         return;
     }
     const tinylm::Config& c = engine.config();
-    const int L = c.layers, eighth = c.vocab / 8;
-    // {layers on coordinator, output rows on coordinator}; the first is the baseline
+    const int L = c.layers;
+    // {layers on coordinator, output rows on coordinator}; the first is the baseline,
+    // which must run first because the others are compared with it
     const int configs[][2] = {
-        {-1, 0},
-        {L / 2, 0}, {L, 0},                      // output step entirely on the worker
-        {L, eighth},                             // all layers here, output shared
-        {L / 3, 4 * eighth}, {L / 2, 4 * eighth}, {2 * L / 3, 4 * eighth},
-        {L / 2, 3 * eighth}, {L / 2, 5 * eighth},
+        {-1, 0}, {L / 2, 0}, {L, 0}, {L / 2, 4 * (c.vocab / 8)},
     };
+    const int count = sizeof(configs) / sizeof(configs[0]);
     Serial.println("\n=== split ===");
     Serial.printf("INFO,dim=%d,layers=%d,vocab=%d,model_bytes=%u,activation_bytes=%u,rate=24M\n",
                   c.dim, L, c.vocab, (unsigned)model_bytes, (unsigned)(c.dim * sizeof(float)));
-    for (const auto& k : configs)
-        if (!run_config(k[0], k[1])) return;
+    for (int repeat = 1; repeat <= REPEATS; repeat++) {
+        for (tinylm::KvFormat kv : {tinylm::KV_F32, tinylm::KV_BF16}) {
+            for (int i = 0; i < count; i++) {
+                // rotate the order of the split runs between repeats
+                const int j = i == 0 ? 0 : 1 + (i - 1 + repeat - 1) % (count - 1);
+                if (!run_config(configs[j][0], configs[j][1], kv, repeat)) return;
+            }
+        }
+    }
     Serial.println("=== done, repeating in 15 s ===");
     delay(15000);
 }
+#endif  // DEMO
 #endif

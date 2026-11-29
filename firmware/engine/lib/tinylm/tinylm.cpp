@@ -39,6 +39,8 @@ static inline int32_t dot(const int8_t* a, const int8_t* b, int n) {
 #endif
 }
 
+static inline size_t kv_bytes(KvFormat f) { return f == KV_BF16 ? 2 : 4; }
+
 struct MatvecJob { const Matrix* m; const int8_t* xq; float xs; float* out; int base; };
 
 static void matvec_rows(void* ctx, int first, int last) {
@@ -94,17 +96,18 @@ void Engine::cache_rows(Matrix& m, int first, int last) {
 }
 
 bool Engine::configure(const Pool& new_pool, int first, int last, int head_first, int head_last,
-                       bool copy_weights) {
+                       bool copy_weights, KvFormat kv_format) {
     if (first < 0 || last < first || last > cfg.layers || head_first < 0 ||
         head_last < head_first || head_last > cfg.vocab) return false;
     if (pool.release) release_all();
     pool = new_pool;
     const int kv = cfg.kv_heads * (cfg.dim / cfg.heads);
-    const size_t bytes = (size_t)(last - first) * cfg.seq * kv * sizeof(float);
+    format = kv_format;
+    const size_t bytes = (size_t)(last - first) * cfg.seq * kv * kv_bytes(format);
     if (bytes) {
-        key_cache = (float*)pool.alloc(bytes);
+        key_cache = (uint8_t*)pool.alloc(bytes);
         if (key_cache) owned[owned_count++] = key_cache;
-        value_cache = (float*)pool.alloc(bytes);
+        value_cache = (uint8_t*)pool.alloc(bytes);
         if (value_cache) owned[owned_count++] = value_cache;
         if (!key_cache || !value_cache) { release_all(); return false; }
     }
@@ -145,19 +148,40 @@ static void rope(float* vec, int length, int head_size, const float* c, const fl
     }
 }
 
-// Causal multi-head attention for the newest position, over `pos + 1` cached keys.
+static inline float load_kv(const float* p) { return *p; }
+static inline float load_kv(const uint16_t* p) {  // bfloat16 is the top half of a float
+    const uint32_t bits = (uint32_t)*p << 16;
+    float f;
+    memcpy(&f, &bits, sizeof(f));
+    return f;
+}
+static void store_kv(float* p, const float* in, int n) { memcpy(p, in, n * sizeof(float)); }
+static void store_kv(uint16_t* p, const float* in, int n) {
+    for (int i = 0; i < n; i++) {
+        uint32_t bits;
+        memcpy(&bits, &in[i], sizeof(bits));
+        p[i] = (uint16_t)((bits + 0x8000u) >> 16);  // round half up
+    }
+}
+
+// Stores the newest key and value, then runs causal multi-head attention for that
+// position over the `pos + 1` cached entries.
 // Kept out of run_layers: inlined there, the ESP32 compiler crashes.
-static __attribute__((noinline)) void attend(const float* q, const float* keys, const float* values,
-                                             int pos, int heads, int rep, int head, int kv,
-                                             float root, float* score, float* att_out) {
+template <typename T>
+static __attribute__((noinline)) void attend(const float* q, const float* k, const float* v,
+                                             T* keys, T* values, int pos, int heads, int rep,
+                                             int head, int kv, float root, float* score,
+                                             float* att_out) {
+    store_kv(keys + (size_t)pos * kv, k, kv);
+    store_kv(values + (size_t)pos * kv, v, kv);
     for (int h = 0; h < heads; h++) {
         const float* qh = q + h * head;
         const int offset = (h / rep) * head;
         float largest = -INFINITY;
         for (int t = 0; t <= pos; t++) {
-            const float* key = keys + (size_t)t * kv + offset;
+            const T* key = keys + (size_t)t * kv + offset;
             float sum = 0;
-            for (int i = 0; i < head; i++) sum += qh[i] * key[i];
+            for (int i = 0; i < head; i++) sum += qh[i] * load_kv(key + i);
             score[t] = sum / root;
             largest = fmaxf(largest, score[t]);
         }
@@ -170,8 +194,8 @@ static __attribute__((noinline)) void attend(const float* q, const float* keys, 
         memset(out, 0, head * sizeof(float));
         for (int t = 0; t <= pos; t++) {
             const float weight = score[t] / total;
-            const float* value = values + (size_t)t * kv + offset;
-            for (int i = 0; i < head; i++) out[i] += weight * value[i];
+            const T* value = values + (size_t)t * kv + offset;
+            for (int i = 0; i < head; i++) out[i] += weight * load_kv(value + i);
         }
     }
 }
@@ -300,12 +324,13 @@ void Engine::run_layers(int first, int last, int pos) {
         matvec(w.wv, v);
         rope(q, d, head, c, s);
         rope(k, kv, head, c, s);
-        float* keys = key_cache + (size_t)(l - kv_first) * cfg.seq * kv;
-        float* values = value_cache + (size_t)(l - kv_first) * cfg.seq * kv;
-        memcpy(keys + (size_t)pos * kv, k, kv * sizeof(float));
-        memcpy(values + (size_t)pos * kv, v, kv * sizeof(float));
-
-        attend(q, keys, values, pos, cfg.heads, rep, head, kv, root, score, att_out);
+        const size_t offset = (size_t)(l - kv_first) * cfg.seq * kv * kv_bytes(format);
+        if (format == KV_BF16)
+            attend(q, k, v, (uint16_t*)(key_cache + offset), (uint16_t*)(value_cache + offset),
+                   pos, cfg.heads, rep, head, kv, root, score, att_out);
+        else
+            attend(q, k, v, (float*)(key_cache + offset), (float*)(value_cache + offset),
+                   pos, cfg.heads, rep, head, kv, root, score, att_out);
         quantise(att_out, d);
         matvec(w.wo, tmp);
         for (int i = 0; i < d; i++) x[i] += tmp[i];

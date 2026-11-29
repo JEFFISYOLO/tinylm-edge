@@ -43,6 +43,12 @@ def softmax(x):
     return e / e.sum(axis=-1, keepdims=True)
 
 
+def to_bf16(a):
+    """Rounds float32 to bfloat16 precision (half up), exactly as the engine does."""
+    bits = np.ascontiguousarray(a, np.float32).view(np.uint32)
+    return ((bits + np.uint32(0x8000)) & np.uint32(0xFFFF0000)).view(np.float32)
+
+
 def read_config(path):
     with open(path, "rb") as f:
         dim, hidden, layers, heads, kv_heads, vocab, seq = struct.unpack("7i", f.read(28))
@@ -51,7 +57,9 @@ def read_config(path):
 
 
 class Model:
-    def __init__(self, path, int8=False):
+    def __init__(self, path, int8=False, kv="f32"):
+        assert kv in ("f32", "bf16")
+        self.kv_format = kv
         c = read_config(path)
         dim, hidden, layers = c["dim"], c["hidden"], c["layers"]
         heads, kv_heads, vocab, seq = c["heads"], c["kv_heads"], c["vocab"], c["seq"]
@@ -126,6 +134,8 @@ class Model:
             q = self._rope(b["wq"](h).reshape(t, self.heads, hs), start)
             k = self._rope(b["wk"](h).reshape(t, self.kv_heads, hs), start)
             v = b["wv"](h).reshape(t, self.kv_heads, hs)
+            if self.kv_format == "bf16":
+                k, v = to_bf16(k), to_bf16(v)
             k = np.concatenate([cache[i][0], k])
             v = np.concatenate([cache[i][1], v])
             cache[i] = (k, v)

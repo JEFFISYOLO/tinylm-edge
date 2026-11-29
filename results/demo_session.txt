@@ -1,0 +1,45 @@
+Commands:  /one   use one board        /two     use both boards (default)
+           /both  run the same prompt both ways and compare
+           /len N number of tokens     /quit
+
+
+[two] story start> 
+[both] story start> 
+--- one board ---
+Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the sky. It was the sun! She thought it was so pretty.
+Lily wanted to play with the ball, but it was too high up in the sky. She tried to jump and reach it, but she couldn't. Then, she saw a big, strong man walking by. She asked him for help.
+The man was very helpful. He lifted Lily up and she reached the ball
+[2.11 tokens/s, 120 steps, 0 retransmissions]
+
+--- two boards ---
+Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the sky. It was the sun! She thought it was so pretty.
+Lily wanted to play with the ball, but it was too high up in the sky. She tried to jump and reach it, but she couldn't. Then, she saw a big, strong man walking by. She asked him for help.
+The man was very helpful. He lifted Lily up and she reached the ball
+[4.04 tokens/s, 120 steps, 1 retransmissions]
+
+Speed-up 1.91x, output identical
+
+[both] story start> 
+--- one board ---
+Tom had a red ball. He liked to play with it in the park. He threw it high in the air and caught it. He liked to roll it on the grass and watch it bounce.
+One day, he saw a big dog in the park. The dog was black and brown and had sharp teeth. It barked loudly and ran towards Tom. Tom was scared. He dropped his red ball and ran away.
+The dog picked up the ball in its mouth and ran away. Tom cried and shouted. He wanted his ball back. He wanted to play
+[2.11 tokens/s, 120 steps, 0 retransmissions]
+
+--- two boards ---
+Tom had a red ball. He liked to play with it in the park. He threw it high in the air and caught it. He liked to roll it on the grass and watch it bounce.
+One day, he saw a big dog in the park. The dog was black and brown and had sharp teeth. It barked loudly and ran towards Tom. Tom was scared. He dropped his red ball and ran away.
+The dog picked up the ball in its mouth and ran away. Tom cried and shouted. He wanted his ball back. He wanted to play
+[4.36 tokens/s, 120 steps, 0 retransmissions]
+
+Speed-up 2.07x, output identical
+
+[both] story start> 
+[two] story start> 
+--- two boards ---
+One day, a small robot named Tim was playing with his friend, a little girl named Sue. They were having fun in the park. Tim was very good at making things. Sue liked to play with her toys and make them talk.
+Sue said, "Tim, can you make a toy car?" Tim tried to make the car, but it was hard. He said, "I don't know how to make a car." Sue was sad because she wanted to play with the toy car.
+Then, a big dog came to the park. The dog saw
+[4.07 tokens/s, 120 steps, 1 retransmissions]
+
+[two] story start> 

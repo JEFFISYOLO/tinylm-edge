@@ -18,7 +18,8 @@ static void* budget_alloc(size_t bytes) { return pool_alloc(bytes); }
 static const tinylm::Pool POOL = {budget_alloc, pool_release, pool_available};
 
 int main(int argc, char** argv) {
-    if (argc != 2) { fprintf(stderr, "usage: %s model.tlm\n", argv[0]); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: %s model.tlm [bf16]\n", argv[0]); return 2; }
+    const tinylm::KvFormat kv = argc > 2 ? tinylm::KV_BF16 : tinylm::KV_F32;
     FILE* f = fopen(argv[1], "rb");
     if (!f) { perror("open"); return 1; }
     fseek(f, 0, SEEK_END);
@@ -36,7 +37,7 @@ int main(int argc, char** argv) {
     tinylm::Engine other;
     if (other.load(blob, size / 2, aligned)) { fprintf(stderr, "truncated model accepted\n"); return 1; }
 
-    if (!engine.configure(POOL, 0, c.layers, 0, c.vocab, false)) return 1;
+    if (!engine.configure(POOL, 0, c.layers, 0, c.vocab, false, kv)) return 1;
 
     // Two engines, each with part of the layers, part of the output rows and only
     // some weights copied, must together give logits identical to one engine.
@@ -49,9 +50,9 @@ int main(int argc, char** argv) {
         for (int split = 0; split <= c.layers; split++) {
             for (int head_split : rows) {
                 budget = (size_t)(split + 1) * 1000 + head_split;  // arbitrary partial sizes
-                if (!front.configure(POOL, 0, split, 0, head_split, true) ||
-                    !back.configure(POOL, split, c.layers, head_split, c.vocab, true) ||
-                    !engine.configure(POOL, 0, c.layers, 0, c.vocab, false)) return 1;
+                if (!front.configure(POOL, 0, split, 0, head_split, true, kv) ||
+                    !back.configure(POOL, split, c.layers, head_split, c.vocab, true, kv) ||
+                    !engine.configure(POOL, 0, c.layers, 0, c.vocab, false, kv)) return 1;
                 for (int pos = 0; pos < steps; pos++) {
                     const int token = CASE_TOKENS[0][pos];
                     const float* want = engine.forward(token, pos);
@@ -74,7 +75,7 @@ int main(int argc, char** argv) {
         }
         fprintf(stderr, "split test: %d configurations bit-identical\n", configurations);
         budget = 0;
-        if (!engine.configure(POOL, 0, c.layers, 0, c.vocab, false)) return 1;
+        if (!engine.configure(POOL, 0, c.layers, 0, c.vocab, false, kv)) return 1;
     }
 
     // Feed the reference tokens and record the engine's prediction at every step.

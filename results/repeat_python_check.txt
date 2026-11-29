@@ -1,0 +1,26 @@
+== f32 against Python
+k3h0-f32-r1 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+k3h0-f32-r2 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+k3h0-f32-r3 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+k3h16000-f32-r1 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+k3h16000-f32-r2 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+k3h16000-f32-r3 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+k6h0-f32-r1 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+k6h0-f32-r2 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+k6h0-f32-r3 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+local-f32-r1 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+local-f32-r2 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+local-f32-r3 cores=2 same_token=303/313 (96.81%) logit_diff mean=0.07001 max=0.38241 FAIL
+== bf16 against Python
+k3h0-bf16-r1 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+k3h0-bf16-r2 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+k3h0-bf16-r3 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+k3h16000-bf16-r1 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+k3h16000-bf16-r2 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+k3h16000-bf16-r3 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+k6h0-bf16-r1 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+k6h0-bf16-r2 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+k6h0-bf16-r3 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+local-bf16-r1 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+local-bf16-r2 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL
+local-bf16-r3 cores=2 same_token=300/313 (95.85%) logit_diff mean=0.09639 max=0.41432 FAIL

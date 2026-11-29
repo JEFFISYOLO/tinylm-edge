@@ -35,6 +35,7 @@ static_assert(sizeof(Frame) <= 250, "ESP-NOW frame too large");
 struct __attribute__((packed)) Setup {
     int32_t split;       // layers on the coordinator
     int32_t head_split;  // output rows on the coordinator (the worker takes the rest)
+    int32_t kv_format;   // tinylm::KvFormat used by both boards
 };
 
 struct __attribute__((packed)) Ready {

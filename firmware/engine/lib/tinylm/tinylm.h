@@ -21,6 +21,9 @@ struct Matrix {
 
 struct Layer { Matrix wq, wk, wv, wo, w1, w2, w3; };
 
+// Precision of the stored keys and values. BF16 halves their memory.
+enum KvFormat { KV_F32, KV_BF16 };
+
 struct Config { int dim, hidden, layers, heads, kv_heads, vocab, seq; };
 
 // Splits [0, rows) between workers and calls fn(ctx, first, last) on each.
@@ -45,7 +48,7 @@ public:
     // as many of the weights they use into the pool as fit (if `copy_weights`).
     // May be called again; earlier allocations are released.
     bool configure(const Pool& pool, int first, int last, int head_first, int head_last,
-                   bool copy_weights);
+                   bool copy_weights, KvFormat kv_format = KV_F32);
     size_t copied_bytes() const { return copied; }
     size_t used_bytes() const { return used; }  // weight bytes this configuration reads
     // Processes one token at position `pos` and returns config().vocab logits.
@@ -82,7 +85,9 @@ private:
     int8_t* xq;
     float xq_scale;
     float *x, *normed, *q, *k, *v, *att_out, *tmp, *h1, *h3, *logits, *score;
-    float *key_cache = nullptr, *value_cache = nullptr, *rope_cos, *rope_sin;
+    uint8_t *key_cache = nullptr, *value_cache = nullptr;  // float or uint16_t entries
+    KvFormat format = KV_F32;
+    float *rope_cos, *rope_sin;
 };
 
 }  // namespace tinylm

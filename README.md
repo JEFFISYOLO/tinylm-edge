@@ -3,6 +3,8 @@
 Splits a small Transformer language model across two ESP32-S3 boards over ESP-NOW,
 dividing both the layers and the rows of the output projection.
 
+**Slides:** [Split_TinyML_Inference.pdf](slides/Split_TinyML_Inference.pdf)
+
 ## Main result
 
 `stories15M` (int8, 15.2 million weight bytes), median of three runs:
@@ -42,6 +44,7 @@ A model that fits easily on one board (`stories260K`) ran **8-11% slower** when 
 | `tests/` | PC tests |
 | `results/` | Logs behind the reported numbers |
 | `report/` | Paper source and literature notes |
+| `slides/` | Presentation as PDF and standalone HTML |
 
 ## Setup
 

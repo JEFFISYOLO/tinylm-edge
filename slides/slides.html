@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Split TinyML Inference</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap">
+<style>
+@page { size: 1920px 1080px; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html, body { width: 1920px; }
+body { font-family: 'Inter', Arial, sans-serif; color: #14213D; }
+section { background: #F7F6F2; padding: 128px; display: flex; flex-direction: column; gap: 48px; }
+.dark { background: #14213D; color: #F7F6F2; }
+.center { justify-content: center; }
+h1, h2, h3 { font-family: 'Space Grotesk', Arial, sans-serif; }
+h1 { font-size: 88px; font-weight: 700; line-height: 1.1; }
+h2 { font-size: 64px; font-weight: 700; line-height: 1.1; }
+h3 { font-size: 40px; font-weight: 600; line-height: 1.2; }
+p, li { font-size: 32px; line-height: 1.4; }
+ul { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 28px; font-weight: 600; color: #B23C0A; }
+.dark .eyebrow { color: #FFB38A; }
+.soft { color: #45506A; }
+.dark .soft { color: #C9D2E6; }
+.row { display: flex; gap: 32px; align-items: stretch; }
+.card { flex: 1; display: flex; flex-direction: column; gap: 16px; background: #FFFFFF; border-radius: 16px; padding: 40px; border: 2px solid #D9D5CA; }
+.card p { font-size: 28px; }
+.card .num { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 88px; font-weight: 700; line-height: 1.1; color: #B23C0A; }
+.accent { border: 4px solid #B23C0A; }
+.quote { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 44px; line-height: 1.35; }
+table { font-size: 28px; line-height: 1.35; }
+.bars { display: flex; flex-direction: column; gap: 24px; }
+.bar { display: flex; align-items: center; gap: 24px; }
+.bar .label { width: 520px; font-size: 28px; }
+.track { width: 880px; display: flex; }
+.fill { height: 56px; background: #6B7894; border-radius: 8px; }
+.bar .hot { background: #B23C0A; }
+.bar .value { width: 216px; font-size: 32px; font-weight: 600; }
+.source { font-size: 24px; color: #45506A; }
+.dark .source { color: #C9D2E6; }
+
+section { width: 1920px; height: 1080px; overflow: hidden; break-after: page; }
+.card { padding: 40px; }
+section { padding: 128px; }
+ul { padding-left: 36px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.35em 0.6em; border-bottom: 2px solid #D9D5CA; vertical-align: top; }
+.arrow-right { clip-path: polygon(0 25%, 60% 25%, 60% 0, 100% 50%, 60% 100%, 60% 75%, 0 75%); }
+.arrow-left { clip-path: polygon(100% 25%, 40% 25%, 40% 0, 0 50%, 40% 100%, 40% 75%, 100% 75%); }
+@media screen { body { zoom: 0.6; background: #888; } section { margin-bottom: 24px; } }
+</style></head>
+<body>
+<section id="cover" class="dark center">
+<p class="eyebrow">Edge Computing project · R&amp;D track</p>
+<h1>Distributed autoregressive inference of TinyML language models on edge networks</h1>
+<p class="soft">Two ESP32-S3 boards sharing one model over ESP-NOW</p>
+<p>Abdul Sami Khan · 22i-2062</p>
+</section>
+<section id="problem">
+<p class="eyebrow">The problem</p>
+<h2>Microcontrollers run short of fast memory</h2>
+<div class="row">
+<div class="card"><h3>One board</h3><p class="num">8 MB</p><p>Fast external RAM (PSRAM) on an ESP32-S3 N16R8</p></div>
+<div class="card"><h3>Our model</h3><p class="num">15.2 MB</p><p>int8 weights of <b>stories15M</b>, before working memory</p></div>
+<div class="card"><h3>The cost</h3><p class="num">2.3×</p><p>Slower multiply–accumulate when weights come from flash instead of PSRAM</p></div>
+</div>
+<p class="quote">When does splitting a tiny Transformer over a wireless link beat one board that uses both PSRAM and flash?</p>
+</section>
+<section id="related">
+<p class="eyebrow">Related work</p>
+<h2>Splitting across microcontrollers is not new</h2>
+<table>
+<tr><th style="width:28%">Work</th><th style="width:36%">What it did</th><th style="width:36%">Difference here</th></tr>
+<tr><td>Jenhani et al.</td><td>Image classifier on two ESP32-S3, four wireless protocols</td><td>One transfer per input, no text generation</td></tr>
+<tr><td>Bochem et al.</td><td>Transformer weights kept on chip across 8 MCUs, 26.1× faster</td><td>Chip-to-chip links; same memory effect</td></tr>
+<tr><td>Gräfe et al. (CATS)</td><td>Transformers over up to 16 wireless nodes</td><td>Time-series and vision, heads split</td></tr>
+<tr><td>Public 3-board project</td><td>Language model over ESP-NOW</td><td>No measured speed or baseline found</td></tr>
+<tr><td>slvDev, single board</td><td>28.9M-parameter model, 9.88 tokens/s</td><td>Faster on one board with another design</td></tr>
+</table>
+<p class="quote">Gap, among the works we reviewed: measured speed of a wirelessly split language model against a PSRAM-plus-flash single board, with matching output.</p>
+</section>
+<section id="setup">
+<p class="eyebrow">Setup</p>
+<h2>Off-the-shelf boards and pretrained models</h2>
+<div class="row">
+<div class="card"><h3>Hardware</h3><p>2 × ESP32-S3 N16R8</p><p>Dual core, 240 MHz</p><p>16 MB flash, 8 MB PSRAM</p><p>ESP-NOW at 24 Mbit/s</p></div>
+<div class="card"><h3>Models (llama2.c)</h3><p><b>stories260K</b>: fits easily on one board</p><p><b>stories15M</b>: 6 layers, width 288, 32,000-word vocabulary</p><p>Trained on TinyStories</p></div>
+<div class="card"><h3>Measurement</h3><p>Tokens per second on board A</p><p>Same firmware for one board and two</p><p>Three repeats for the main result</p></div>
+</div>
+<p class="soft">No sensors, cloud service or extra wiring.</p>
+</section>
+<section id="memory">
+<p class="eyebrow">First measurements</p>
+<h2>Memory is the limit, and the radio is quick</h2>
+<div class="row">
+<div class="card"><h3>int8 multiply, million per second</h3>
+<table>
+<tr><th style="width:40%">Memory</th><th>Plain C, 1 core</th><th>SIMD, 2 cores</th></tr>
+<tr><td>Internal RAM</td><td>29.6</td><td>1560</td></tr>
+<tr><td>PSRAM</td><td>22.6</td><td>62.1</td></tr>
+<tr><td>Flash</td><td>20.6</td><td>27.2</td></tr>
+</table>
+<p>Vector instructions expose the memory difference.</p></div>
+<div class="card"><h3>Message out, 4-byte reply back</h3>
+<table>
+<tr><th style="width:40%">Size</th><th>Median</th><th>99th percentile</th></tr>
+<tr><td>256 B</td><td>1.2 ms</td><td>5.2 ms</td></tr>
+<tr><td>1024 B</td><td>2.4 ms</td><td>16.8 ms</td></tr>
+<tr><td>2048 B</td><td>3.9 ms</td><td>10.6 ms</td></tr>
+</table>
+<p>No loss in 10,000 trials with the boards close together.</p></div>
+</div>
+</section>
+<section id="design">
+<p class="eyebrow">System design</p>
+<h2>Split the layers and the output step</h2>
+<div class="row" style="align-items:center">
+<div class="card accent"><h3>Board A</h3><p>1. Look up the token</p><p>2. Run layers 1–3</p><p>5. Score words 1–16,000</p><p>6. Pick the best token, repeat</p></div>
+<div style="width:420px; display:flex; flex-direction:column; gap:24px; align-items:center">
+<p>hidden vector, 1152 B</p>
+<div class="arrow-right" style="width:240px; height:96px; background:#B23C0A"></div>
+<div class="arrow-left" style="width:240px; height:96px; background:#6B7894"></div>
+<p>final vector, then best token</p>
+</div>
+<div class="card accent"><h3>Board B</h3><p>3. Run layers 4–6</p><p>4. Send the final vector back</p><p>5. Score words 16,001–32,000</p><p>Return its best token</p></div>
+</div>
+<p class="soft">Both boards score words at the same time. Each keeps as much as it can in PSRAM and reads the rest from flash.</p>
+</section>
+<section id="engine">
+<p class="eyebrow">Implementation</p>
+<h2>A small engine and a protocol that recovers</h2>
+<div class="row">
+<div class="card"><h3>Inference engine</h3><ul><li>int8 weights, one scale per row</li><li>Vector instructions on two cores</li><li>KV cache in float32 or bfloat16</li><li>Same C++ code tested on the PC</li></ul></div>
+<div class="card"><h3>Wireless protocol</h3><ul><li>Frames of at most 250 bytes</li><li>Request number on every message</li><li>Resend after 2 s without a reply</li><li>A repeated request is never computed twice</li></ul></div>
+</div>
+<p class="soft">PC tests: split engines give bit-identical results, and reassembly survives simulated loss, duplicates and reordering.</p>
+</section>
+<section id="quality">
+<p class="eyebrow">Result 1</p>
+<h2>Shrinking the numbers barely affects quality</h2>
+<table>
+<tr><th style="width:34%">Perplexity (lower is better)</th><th>float32</th><th>int8 weights</th><th>int8 + bfloat16 cache</th></tr>
+<tr><td>stories260K</td><td>3.387</td><td>3.394</td><td>3.394</td></tr>
+<tr><td>stories15M</td><td>2.359</td><td>2.367</td><td>2.368</td></tr>
+</table>
+<p class="quote">“Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the sky. It was the sun!”</p>
+<p class="source">100 TinyStories validation stories, NumPy model on a PC. Quote: stories15M output on the boards.</p>
+</section>
+<section id="small">
+<p class="eyebrow">Result 2</p>
+<h2>For a small model, splitting hurts</h2>
+<div class="bars">
+<div class="bar"><p class="label">One board</p><div class="track"><div class="fill hot" style="width:880px"></div></div><p class="value">48.9</p></div>
+<div class="bar"><p class="label">1 layer on A, 4 on B</p><div class="track"><div class="fill" style="width:789px"></div></div><p class="value">43.9</p></div>
+<div class="bar"><p class="label">2 layers on A, 3 on B</p><div class="track"><div class="fill" style="width:782px"></div></div><p class="value">43.5</p></div>
+<div class="bar"><p class="label">3 layers on A, 2 on B</p><div class="track"><div class="fill" style="width:797px"></div></div><p class="value">44.3</p></div>
+<div class="bar"><p class="label">4 layers on A, 1 on B</p><div class="track"><div class="fill" style="width:782px"></div></div><p class="value">43.5</p></div>
+<div class="bar"><p class="label">All layers on A, output on B</p><div class="track"><div class="fill" style="width:808px"></div></div><p class="value">44.9</p></div>
+</div>
+<p><b>8–11% slower:</b> about 2.0–2.4 ms of messaging per token, with nothing to gain in memory.</p>
+<p class="source">Tokens per second, stories260K, one run. Outputs matched the single board at all 999 steps.</p>
+</section>
+<section id="result">
+<p class="eyebrow">Main result</p>
+<h2>Two boards run stories15M twice as fast</h2>
+<div class="bars">
+<div class="bar"><p class="label">One board</p><div class="track"><div class="fill" style="width:432px"></div></div><p class="value">2.08</p></div>
+<div class="bar"><p class="label">3 layers | 3 layers + output</p><div class="track"><div class="fill" style="width:482px"></div></div><p class="value">2.32</p></div>
+<div class="bar"><p class="label">All layers | output</p><div class="track"><div class="fill" style="width:636px"></div></div><p class="value">3.06</p></div>
+<div class="bar"><p class="label">Layers and output both split evenly</p><div class="track"><div class="fill hot" style="width:880px"></div></div><p class="value">4.24</p></div>
+</div>
+<p><b>2.04× speed-up</b> with the bfloat16 cache; <b>2.02×</b> with float32 (1.92 to 3.88 tokens/s).</p>
+<p class="source">Median of three runs, 313 steps from two prompts. Bars show bfloat16, tokens per second.</p>
+</section>
+<section id="why">
+<p class="eyebrow">Why it works</p>
+<h2>More fast memory and parallel work</h2>
+<div class="row">
+<div class="card"><h3>Weights in PSRAM</h3><p class="num">6.2 of 15.2</p><p>Million bytes on one board. In the even split, each board holds 7.05 of the 7.59 it reads.</p></div>
+<div class="card"><h3>Split balance</h3><p class="num">4.32</p><p>Tokens/s for the even split in an earlier single run; other shared-output splits gave 3.42–3.79.</p></div>
+<div class="card"><h3>Longer stories</h3><p class="num">217→265</p><p>ms per token, first 50 steps against steps 151–190, even split.</p></div>
+</div>
+<p class="soft">Our experiment does not separate the memory effect from the parallel effect.</p>
+</section>
+<section id="correct">
+<p class="eyebrow">Correctness</p>
+<h2>Splitting changes nothing; one check still fails</h2>
+<div class="row">
+<div class="card"><h3>One board against two</h3><p class="num">939/939</p><p>Identical token and score for each split setup and cache format over three repeats.</p></div>
+<div class="card"><h3>Lost messages</h3><p class="num">16</p><p>Resends in the repeat experiment; output stayed identical. Each wait costs up to 2 s.</p></div>
+<div class="card accent"><h3>C++ against Python: fail</h3><p class="num">96–97%</p><p>Same predicted token on long stories15M runs, below our 99% mark.</p></div>
+</div>
+<p class="soft">First traced difference: −1.5000000 in C++ and −1.4999877 in Python round to different integers. Later mismatches were not traced.</p>
+</section>
+<section id="demo" class="dark center">
+<p class="eyebrow">Live demonstration</p>
+<h1>One story, one board and then two</h1>
+<ul>
+<li>Type the start of a story</li>
+<li>Watch it appear, token by token</li>
+<li>Compare speed and check that the text is identical</li>
+</ul>
+</section>
+<section id="limits">
+<p class="eyebrow">Limitations and future work</p>
+<h2>What these results do not show</h2>
+<div class="row">
+<div class="card"><h3>Not tested</h3><ul><li>Distance and interference</li><li>Energy use</li><li>A board failing mid-story</li><li>More than two boards</li></ul></div>
+<div class="card"><h3>Narrow scope</h3><ul><li>Two model sizes</li><li>One pair of boards</li><li>Few prompts, greedy decoding</li><li>Full model stored on both</li></ul></div>
+<div class="card"><h3>Next steps</h3><ul><li>Latency model to predict the crossover size</li><li>Shorter, adaptive resend wait</li><li>Add the ESP32-CAM</li><li>Stronger single-board baselines</li></ul></div>
+</div>
+</section>
+<section id="close" class="dark center">
+<p class="eyebrow">Conclusion</p>
+<h1>Split when fast memory runs out</h1>
+<p class="quote">stories15M: about 2× faster on two boards, with identical output between one and two.</p>
+<p class="quote">stories260K: 8–11% slower when split.</p>
+<p class="soft">Questions?</p>
+</section>
+</body></html>

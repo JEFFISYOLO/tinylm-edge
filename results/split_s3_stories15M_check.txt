@@ -1,0 +1,9 @@
+k2h16000 cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS
+k3h0   cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS
+k3h12000 cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS
+k3h16000 cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS
+k3h20000 cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS
+k4h16000 cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS
+k6h0   cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS
+k6h4000 cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS
+local  cores=2 same_token=150/150 (100.00%) logit_diff mean=0.01303 max=0.12038 PASS

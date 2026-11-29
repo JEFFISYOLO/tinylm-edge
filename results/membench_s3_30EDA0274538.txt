@@ -1,0 +1,15 @@
+=== membench ===
+INFO,cpu_mhz,240
+INFO,flash_bytes,16777216
+INFO,flash_hz,80000000
+INFO,psram_bytes,8386295
+INFO,psram_free_bytes,8386295
+INFO,sram_free_bytes,335832
+HEADER,memory,test,min_MBps,max_MBps
+RESULT,sram,read32,447.63,448.06
+RESULT,sram,int8_matvec,29.63,29.63
+RESULT,psram,read32,58.70,59.01
+RESULT,psram,int8_matvec,22.56,22.56
+RESULT,flash,read32,26.46,26.46
+RESULT,flash,int8_matvec,20.56,20.56
+=== done, repeating in 15 s ===

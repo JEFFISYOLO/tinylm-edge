@@ -1,0 +1,36 @@
+
+##### stories260K
+config {'dim': 64, 'hidden': 172, 'layers': 5, 'heads': 8, 'kv_heads': 4, 'vocab': 512, 'seq': 512, 'shared': True}
+  int8 weights per layer        45,312 bytes
+  int8 weights, all layers     226,560 bytes
+  embedding/output table        32,768 bytes (shared=True)
+  int8 total                   259,328 bytes
+  KV cache, float32            655,360 bytes
+  KV cache, float16            327,680 bytes
+  KV cache, int8               163,840 bytes
+RESULT,stories260K,float32,stories=100,tokens=32770,perplexity=3.387,bits_per_char=0.8332
+SAMPLE (float32): Once upon a time, there was a little girl named Lily. She loved to play outside in the park. One day, she saw a big, red ball. She wanted to play with it, but it was too high.
+Lily's mom said, "Lily, let's go to the park." Lily was sad and didn't know what to do. She said, "I want to play with your ball, but
+RESULT,stories260K,int8,stories=100,tokens=32770,perplexity=3.394,bits_per_char=0.8346
+SAMPLE (int8): Once upon a time, there was a little girl named Lily. She loved to play outside in the park. One day, she saw a big, red ball. She wanted to play with it, but it was too high. She asked her mom, "Can I play with the ball?" Her mom said, "Yes, it is."
+Lily was very excited to see the ball. She put the ball in the b
+RESULT,stories260K,top1_agreement=0.9809
+
+##### stories15M
+config {'dim': 288, 'hidden': 768, 'layers': 6, 'heads': 6, 'kv_heads': 6, 'vocab': 32000, 'seq': 256, 'shared': True}
+  int8 weights per layer       995,328 bytes
+  int8 weights, all layers   5,971,968 bytes
+  embedding/output table     9,216,000 bytes (shared=True)
+  int8 total                15,187,968 bytes
+  KV cache, float32          3,538,944 bytes
+  KV cache, float16          1,769,472 bytes
+  KV cache, int8               884,736 bytes
+RESULT,stories15M,float32,stories=100,tokens=18340,perplexity=2.359,bits_per_char=0.3290
+SAMPLE (float32): Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the sky. It was the sun! She thought it was so pretty.
+Lily wanted to play with the ball, but it was too high up in the sky. She tried to jump and reach it, but she couldn't. Then, she had an idea. She would use a stick to knock the ball down.
+Lily found a stick and tried to hit the ball. But the stick was
+RESULT,stories15M,int8,stories=100,tokens=18340,perplexity=2.367,bits_per_char=0.3303
+SAMPLE (int8): Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. One day, she saw a big, red ball in the sky. It was the sun! She thought it was so pretty.
+Lily wanted to play with the ball, but it was too high up in the sky. She tried to jump and reach it, but she couldn't. Then, she had an idea. She would use a stick to knock the ball down.
+Lily found a stick and tried to hit the ball. But the stick was
+RESULT,stories15M,top1_agreement=0.9765

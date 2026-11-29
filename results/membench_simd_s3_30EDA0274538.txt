@@ -1,0 +1,28 @@
+=== membench ===
+INFO,cpu_mhz,240
+INFO,flash_bytes,16777216
+INFO,flash_hz,80000000
+INFO,psram_bytes,8386295
+INFO,psram_free_bytes,8386295
+INFO,sram_free_bytes,331408
+CHECK,random_and_extreme,rows,2564,mismatches,0
+HEADER,memory,test,cores,min_MBps,max_MBps
+RESULT,sram,read32,1,447.34,448.06
+RESULT,sram,int8_matvec_c,1,29.63,29.63
+RESULT,sram,int8_matvec_simd,1,992.97,996.75
+RESULT,sram,int8_matvec_c,2,58.59,58.59
+RESULT,sram,int8_matvec_simd,2,1554.60,1574.44
+CHECK,sram,rows,128,mismatches,0
+RESULT,psram,read32,1,58.70,59.01
+RESULT,psram,int8_matvec_c,1,22.56,22.56
+RESULT,psram,int8_matvec_simd,1,59.51,59.53
+RESULT,psram,int8_matvec_c,2,44.69,44.74
+RESULT,psram,int8_matvec_simd,2,62.14,62.15
+CHECK,psram,rows,16384,mismatches,0
+RESULT,flash,read32,1,26.46,26.46
+RESULT,flash,int8_matvec_c,1,20.56,20.56
+RESULT,flash,int8_matvec_simd,1,26.57,26.58
+RESULT,flash,int8_matvec_c,2,27.08,27.09
+RESULT,flash,int8_matvec_simd,2,27.18,27.18
+CHECK,flash,rows,16384,mismatches,0
+=== done, repeating in 15 s ===

@@ -1,0 +1,6 @@
+local  cores=2 same_token=990/999 (99.10%) logit_diff mean=0.02354 max=0.28548 PASS
+split1 cores=2 same_token=990/999 (99.10%) logit_diff mean=0.02354 max=0.28548 PASS
+split2 cores=2 same_token=990/999 (99.10%) logit_diff mean=0.02354 max=0.28548 PASS
+split3 cores=2 same_token=990/999 (99.10%) logit_diff mean=0.02354 max=0.28548 PASS
+split4 cores=2 same_token=990/999 (99.10%) logit_diff mean=0.02354 max=0.28548 PASS
+split5 cores=2 same_token=990/999 (99.10%) logit_diff mean=0.02354 max=0.28548 PASS

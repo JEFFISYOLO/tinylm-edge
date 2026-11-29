@@ -1,0 +1,346 @@
+% IEEE conference paper. Compile with pdfLaTeX (for example on Overleaf).
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usetikzlibrary{positioning,arrows.meta}
+
+\begin{document}
+
+\title{Distributed Autoregressive Inference of TinyML Language Models on
+Ultra-Low-Power Edge Networks}
+
+\author{\IEEEauthorblockN{Abdul Sami Khan (22i-2062)}
+\IEEEauthorblockA{Department of Artificial Intelligence and Data Science\\
+% TODO: institution, city, e-mail; add any co-author
+}}
+
+\maketitle
+
+\begin{abstract}
+We study whether splitting a small Transformer language model across two
+microcontrollers over a wireless link makes text generation faster. We built an
+int8 inference engine for two ESP32-S3 boards that communicate over ESP-NOW and
+divides both the Transformer layers and the rows of the output projection. A
+15.2~million byte model (\texttt{stories15M}) exceeds one board's 8~MB of external
+RAM (PSRAM), so a single board must read most weights from slower flash. With a
+16-bit key--value cache, one board reached a median of 2.08~tokens/s and two
+boards 4.24~tokens/s, a speed-up of 2.04 over three runs, with identical outputs
+from both setups. In contrast, a 260~thousand parameter model that fits easily on
+one board ran 8--11\% slower when split. The gain therefore depends on model size
+relative to fast memory, and on dividing the output step as well as the layers.
+\end{abstract}
+
+\begin{IEEEkeywords}
+TinyML, split inference, language models, microcontrollers, ESP32-S3, ESP-NOW
+\end{IEEEkeywords}
+
+\section{Introduction}
+Microcontrollers offer little memory, which limits the neural networks they can
+run. Spreading a model over several devices adds memory and compute, but also
+adds communication. For autoregressive generation, where every token needs a full
+forward pass, that communication is repeated for each token.
+
+Our research question is: \emph{when does splitting a tiny Transformer across
+microcontrollers over a wireless link generate text faster than one
+microcontroller that uses both PSRAM and flash?}
+
+This paper contributes:
+\begin{itemize}
+\item measurements of PSRAM, flash and ESP-NOW performance on the ESP32-S3 that
+explain the trade-off;
+\item an int8 engine that splits layers and output rows between two boards and
+produces the same output as one board;
+\item measured results for one model that benefits from splitting and one that
+does not.
+\end{itemize}
+We study two model sizes only and do not claim a general threshold.
+
+\section{Related Work}
+\textbf{Split inference on microcontrollers.} Jenhani \emph{et al.}
+\cite{jenhani} split image classification networks between two ESP32-S3 boards
+and compared four wireless protocols; their task needs one transfer per input. Lu
+\emph{et al.} \cite{lu} split a convolutional network across up to eight
+microcontrollers at sub-layer granularity.
+
+\textbf{Distributed Transformers on microcontrollers.} Bochem \emph{et al.}
+\cite{bochem} partition Transformer weights over multiple microcontrollers so that
+they stay in on-chip memory, and report a super-linear 26.1$\times$ speed-up for
+autoregressive TinyLlama inference on eight chips. The benefit of moving weights
+into faster memory is therefore already established. Gr\"afe \emph{et al.}
+\cite{cats} distribute Transformers over up to 16 wireless nRF52840 nodes by
+splitting attention heads and features, and train models to tolerate message loss.
+A public project \cite{wladi} runs a language model on three ESP32-S3 boards over
+ESP-NOW; we did not find measured tokens per second or a single-board baseline in
+its description.
+
+\textbf{Single-board language models.} Public projects run a 260K parameter model
+on one ESP32-S3 at 19.13~tokens/s \cite{davebben}, and a 28.9M parameter model at
+9.88~tokens/s by keeping per-layer embeddings in flash \cite{slvdev}. The latter
+is larger and faster than our system, using a different architecture and 4-bit
+weights. These self-reported figures are not directly comparable with ours.
+
+\textbf{Larger edge devices.} EdgeShard \cite{edgeshard} and MDI-LLM \cite{mdi}
+partition language models across edge devices; Petals \cite{petals} does so across
+consumer GPUs.
+
+\textbf{Gap.} Among the works reviewed, we found none reporting measured
+autoregressive throughput for a language model split over a wireless link between
+microcontrollers, compared with one microcontroller using both PSRAM and flash,
+together with a check that split and unsplit outputs are identical.
+
+\section{System Design}
+\subsection{Hardware and Models}
+We use two ESP32-S3 N16R8 boards (dual core at 240~MHz, 16~MB flash, 8~MB octal
+PSRAM). We use the pretrained \texttt{stories260K} and \texttt{stories15M} models
+of llama2.c \cite{llama2c}, trained on TinyStories \cite{tinystories}. They are
+decoder-only Transformers \cite{transformer} with RMS normalisation
+\cite{rmsnorm}, rotary position embeddings \cite{rope} and gated feed-forward
+layers \cite{glu}. \texttt{stories15M} has 6 layers, width 288, a vocabulary of
+32\,000 and a context of 256; its word table is shared by input and output.
+
+\subsection{Quantised Engine}
+Weights are stored as int8 with one scale per matrix row. Each input vector is
+quantised to int8 when used, following the general idea of integer inference
+\cite{jacob}; normalisation and attention arithmetic remain in float32.
+Matrix--vector products use ESP32-S3 vector instructions on two cores. Keys and
+values are cached in float32 or bfloat16. Each board copies as many of the weights
+it needs as fit into PSRAM and reads the remainder from memory-mapped flash.
+
+\subsection{Split Method}
+A configuration is a pair $(k,h)$. Board~A runs the first $k$ layers and computes
+the first $h$ rows of the output projection; board~B runs the other layers and the
+other rows. When $h>0$ and layers are split, board~B returns the final hidden
+vector so that both boards compute their rows in parallel (Fig.~\ref{fig:arch}).
+Hidden vectors are sent as float32 (1152 bytes for \texttt{stories15M}), so
+splitting introduces no further quantisation. Both boards store the full model in
+flash.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  box/.style={draw,rounded corners,minimum width=27mm,minimum height=6mm,align=center},
+  arr/.style={-{Stealth},thick}]
+\node[box] (e) {token embedding};
+\node[box,below=3mm of e] (la) {layers 0--2};
+\node[box,below=12mm of la] (ha) {output rows\\0--15999};
+\node[box,right=20mm of la] (lb) {layers 3--5};
+\node[box,below=12mm of lb] (hb) {output rows\\16000--31999};
+\node[above=1mm of e] {Board A};
+\node[above=10mm of lb] {Board B};
+\draw[arr] (e)--(la);
+\draw[arr] (la)--node[above]{hidden} (lb);
+\draw[arr] (lb)--(hb);
+\draw[arr] (lb)--node[above,sloped,pos=0.5]{hidden} (ha);
+\draw[arr] (hb)--node[below]{best token} (ha);
+\end{tikzpicture}
+\caption{The $(3,16000)$ split. Board~A selects the better of the two candidate
+tokens and starts the next step.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Protocol}
+Messages are split into ESP-NOW frames of at most 250 bytes carrying a session,
+request number and fragment index. The sender waits for the reply and resends
+after 2~s without one. The receiver answers a repeated request from stored results
+instead of computing it again. The data rate is 24~Mbit/s with Wi-Fi power saving
+off.
+
+\section{Evaluation Method}
+Speed is generated tokens per second measured on board~A, excluding serial
+printing. Prompts are processed one token at a time and counted as steps. The
+baseline runs the whole model on board~A with the same engine and firmware, with
+Wi-Fi enabled. The repeated experiment uses two prompts (123 and 190 steps, 313 in
+total), four configurations, both cache formats and three repeats, rotating the
+order of the split configurations. Split correctness means equal token and equal
+largest logit at every step, compared with the same cache format on one board. The
+boards were close together; distance was not varied.
+
+\section{Results}
+\subsection{Memory and Link}
+Table~\ref{tab:mem} shows that vector instructions move the bottleneck to memory:
+PSRAM then supplies data about 2.3 times faster than flash.
+
+\begin{table}[t]
+\caption{int8 multiply--accumulate rate (million per second)}
+\label{tab:mem}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Memory & C, 1 core & SIMD, 1 core & SIMD, 2 cores\\
+\midrule
+Internal RAM & 29.6 & 995 & 1560\\
+PSRAM & 22.6 & 59.5 & 62.1\\
+Flash & 20.6 & 26.6 & 27.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In a separate two-board test (message out, 4-byte reply back, 500 trials per
+setting), no message was lost in 10\,000 trials. At 24~Mbit/s the median time was
+1.2~ms for 256 bytes, 2.4~ms for 1024 bytes and 3.9~ms for 2048 bytes; the 99th
+percentiles were 5.2, 16.8 and 10.6~ms.
+
+\subsection{Quantisation Quality}
+On 100 TinyStories validation stories, int8 weights changed perplexity very
+little (Table~\ref{tab:quality}). These values come from a NumPy model on a PC.
+
+\begin{table}[t]
+\caption{Perplexity (lower is better)}
+\label{tab:quality}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Model & float32 & int8 & int8, bf16 cache\\
+\midrule
+\texttt{stories260K} & 3.387 & 3.394 & 3.394\\
+\texttt{stories15M} & 2.359 & 2.367 & 2.368\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Small Model}
+\texttt{stories260K} ran at 48.9~tokens/s on one board using PSRAM (38.1 from
+flash). Five layer splits gave 43.5--44.9~tokens/s, 8--11\% slower, with
+communication taking 2.0--2.4~ms per token. All five matched the single board at
+all 999 steps (one run; two of the five prompts in this run produced the same
+sequence).
+
+\subsection{Large Model}
+Table~\ref{tab:main} and Fig.~\ref{fig:speed} give the repeated results. Splitting
+layers alone gave small gains. Sharing the output step, which holds 9.2 of the
+15.2 million weight bytes, gave about 2$\times$.
+
+\begin{table}[t]
+\caption{\texttt{stories15M}: median tokens/s of three runs}
+\label{tab:main}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{float32 cache} & \multicolumn{2}{c}{bf16 cache}\\
+Configuration & tok/s & speed-up & tok/s & speed-up\\
+\midrule
+One board & 1.92 & 1.00 & 2.08 & 1.00\\
+$(3,0)$ & 2.35 & 1.22 & 2.32 & 1.12\\
+$(6,0)$ & 2.78 & 1.44 & 3.06 & 1.47\\
+$(3,16000)$ & 3.88 & 2.02 & 4.24 & 2.04\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,width=\columnwidth,height=48mm,ymin=0,ylabel={tokens/s},
+ symbolic x coords={one,{$(3,0)$},{$(6,0)$},{$(3,16000)$}},xtick=data,
+ enlarge x limits=0.18,bar width=7pt,legend pos=north west,
+ legend style={font=\footnotesize},ticklabel style={font=\footnotesize}]
+\addplot coordinates {(one,1.92) ({$(3,0)$},2.35) ({$(6,0)$},2.78) ({$(3,16000)$},3.88)};
+\addplot coordinates {(one,2.08) ({$(3,0)$},2.32) ({$(6,0)$},3.06) ({$(3,16000)$},4.24)};
+\legend{float32,bf16}
+\end{axis}
+\end{tikzpicture}
+\caption{Median speed of \texttt{stories15M} by configuration and cache format.}
+\label{fig:speed}
+\end{figure}
+
+With the bf16 cache, one board placed 6.22 million weight bytes in PSRAM (4.45
+with float32); in the $(3,16000)$ split each board placed 7.05 of the 7.59 million
+bytes it reads. Both setups became faster with bf16, so the speed-up changed
+little.
+
+An earlier single run with float32 cache (150 steps) compared more splits. For
+$k=3$, giving board~A 12\,000, 16\,000 and 20\,000 rows produced 3.64, 4.32 and
+3.64~tokens/s; for 16\,000 rows, $k=2$ and $k=4$ both gave 3.79. The even split
+was best among those tested. That run also contained duplicate prompts.
+
+Generation slows as context grows. With bf16, mean time per token in successive
+blocks of 50 steps rose from 462 to 510~ms on one board and from 217 to 265~ms for
+$(3,16000)$ (the last block ends at step 190).
+
+\subsection{Correctness and Recovery}
+In the repeated experiment every split run matched the single board with the same
+cache format at all steps (939 of 939 for each split configuration and format over
+three repeats). This includes runs with a total of 16 retransmissions, so recovery
+worked in the cases that occurred. Each resend cost up to the 2~s timeout; for
+example, the float32 $(3,16000)$ run with five resends reached 3.45~tokens/s
+against 3.88 and 3.90 without any.
+
+Agreement between the C++ engine and the NumPy reference, fed identical tokens,
+was lower than the 99\% mark we had set. On \texttt{stories15M} the boards predicted
+the same token in 303 of 313 steps with float32 cache (96.8\%) and 300 of 313 with
+bf16 (95.9\%), on one board and split alike. We traced the first divergence in
+float32: a value at $-1.5000000$ in C++ and $-1.4999877$ in NumPy rounded to
+different integers, after which the cached history differs. We did not trace every
+later disagreement, nor compare text quality of the two implementations. On
+\texttt{stories260K}, PC runs of the C++ engine agreed in 992 of 999 steps
+(float32).
+
+\section{Discussion and Limitations}
+Splitting helped when a single board had to read much of the model from flash. It
+did two things: it let more weights come from PSRAM and let the boards compute
+output rows at the same time. The experiment does not separate these two effects.
+For the small model there was no memory benefit, and communication made the split
+slower.
+
+Limitations: one pair of boards; two model sizes; few prompts; boards close
+together with distance, interference and energy not measured; board failure not
+handled during a story; a long fixed resend timeout; greedy decoding only; both
+boards hold the whole model in flash; some run-to-run variation (2.32--2.46
+tokens/s for the bf16 $(3,0)$ split without resends) is unexplained. The
+single-board baseline could be improved further, for example with 4-bit weights or
+per-layer embeddings \cite{slvdev}, which would change where splitting pays off.
+
+\section{Conclusion}
+Two ESP32-S3 boards generated text from \texttt{stories15M} about twice as fast as
+one, with identical output, when both the layers and the output projection were
+divided. The same approach slowed a model that fits easily on one board. Future
+work is a validated latency model that predicts the crossover size, adaptive resend
+timeouts, tests over distance and with failures, and additional nodes.
+
+\begin{thebibliography}{99}
+% TODO: verify every entry against the source before submission.
+\bibitem{jenhani} Z. Jenhani, M. Bensalem, J. Dizdarevi\'c, and A. Jukan,
+``Optimizing split learning latency in TinyML-based IoT systems,''
+arXiv:2507.16594, 2026.
+\bibitem{lu} J. Lu, S. Suresh, H. Liu, Q. Hong, and Q. Wang, ``Split CNN inference
+on networked microcontrollers,'' arXiv:2605.09357, 2026.
+\bibitem{bochem} S. Bochem, V. J. B. Jung, A. Prasad, F. Conti, and L. Benini,
+``Distributed inference with minimal off-chip traffic for transformers on low-power
+MCUs,'' arXiv:2412.04372, 2024.
+\bibitem{cats} A. Gr\"afe, D. Huo, V. de Bakker, J. Berger, M. Zimmerling, and
+S. Trimpe, ``Going beyond the edge: Distributed inference of transformer models on
+ultra-low-power wireless devices,'' arXiv:2605.15694, 2026.
+\bibitem{wladi} wladimiravila, ``esp32s3-distributed-ai,'' GitHub repository.
+[Online]. Available: \url{https://github.com/wladimiravila/esp32s3-distributed-ai}
+\bibitem{davebben} DaveBben, ``esp32-llm,'' GitHub repository. [Online]. Available:
+\url{https://github.com/DaveBben/esp32-llm}
+\bibitem{slvdev} slvDev, ``esp32-ai,'' GitHub repository. [Online]. Available:
+\url{https://github.com/slvDev/esp32-ai}
+\bibitem{edgeshard} M. Zhang, J. Cao, X. Shen, and Z. Cui, ``EdgeShard: Efficient
+LLM inference via collaborative edge computing,'' arXiv:2405.14371, 2024.
+\bibitem{mdi} D. Macario, H. Seferoglu, and E. Koyuncu, ``Model-distributed
+inference for large language models at the edge,'' arXiv:2505.18164, 2025.
+\bibitem{petals} A. Borzunov \emph{et al.}, ``Petals: Collaborative inference and
+fine-tuning of large models,'' arXiv:2209.01188, 2022.
+\bibitem{llama2c} A. Karpathy, ``llama2.c,'' GitHub repository. [Online].
+Available: \url{https://github.com/karpathy/llama2.c}
+\bibitem{tinystories} R. Eldan and Y. Li, ``TinyStories: How small can language
+models be and still speak coherent English?'' arXiv:2305.07759, 2023.
+\bibitem{transformer} A. Vaswani \emph{et al.}, ``Attention is all you need,''
+arXiv:1706.03762, 2017.
+\bibitem{rmsnorm} B. Zhang and R. Sennrich, ``Root mean square layer
+normalization,'' arXiv:1910.07467, 2019.
+\bibitem{rope} J. Su \emph{et al.}, ``RoFormer: Enhanced transformer with rotary
+position embedding,'' arXiv:2104.09864, 2021.
+\bibitem{glu} N. Shazeer, ``GLU variants improve transformer,'' arXiv:2002.05202,
+2020.
+\bibitem{jacob} B. Jacob \emph{et al.}, ``Quantization and training of neural
+networks for efficient integer-arithmetic-only inference,'' arXiv:1712.05877, 2017.
+\end{thebibliography}
+
+\end{document}
